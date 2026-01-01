@@ -1,0 +1,32 @@
+{
+  "name": "maker-wall",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "description": "创客空间工具墙：器材状态、今日借出和借用须知",
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-scripts": "5.0.1"
+  },
+  "devDependencies": {
+    "source-map": "^0.7.4"
+  },
+  "scripts": {
+    "start": "react-scripts start",
+    "build": "react-scripts build",
+    "ship": "node scripts/ship.mjs",
+    "landed": "node scripts/landed.mjs",
+    "test": "node --test"
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version"
+    ]
+  }
+}

@@ -1,0 +1,46 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #f6f5f1;
+  color: #1f2933;
+}
+
+.wall {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+.wall__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 2px solid #3d5a80;
+  padding-bottom: 8px;
+}
+
+.tool {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 12px;
+  margin-top: 12px;
+  background: #fff;
+  border: 1px solid #d9d4c7;
+  border-radius: 6px;
+}
+
+.tool--out {
+  border-left: 4px solid #c8553d;
+}
+
+.tool__state {
+  font-weight: 600;
+}
+
+.notice {
+  margin-top: 20px;
+  padding: 12px;
+  background: #eef2f7;
+  border-radius: 6px;
+}
