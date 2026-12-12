@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // 上线完整性：列出 src/ 下没有进发布包的源文件。
 //
-//   npm run landed [-- --dist <目录>] [--json]
+//   npm run landed [-- --dist <目录>] [--maps <目录>] [--json]
 //
-// 发布包里的每个脚本和样式（<dist>/static 下的 .js 和 .css）末尾都有一行 sourceMappingURL；
-// 读它指向的那份映射，统计生成代码里至少有一段映射落在其中的 src 源文件。
-// src 下没被任何上线文件带进去的源文件（只在测试里用到的模块、被摇树去掉的模块）列出来。
-// 测试文件（*.test.js、*.test.mjs）不算源文件。
-// 有上线文件查不出它带进了哪些 src 源文件时，以非零状态退出并列出这个文件。
+// 发布包里的每个脚本和样式（<dist>/static 下的 .js 和 .css）都能在 <maps> 目录里
+// 找到同名 .map（scripts/strip-sources.mjs 在构建后把映射搬到这里，约定相对路径不变，
+// 默认是与 build 同级的 sourcemaps/）。读映射，统计生成代码里至少有一段映射落在其中
+// 的 src 源文件。src 下没被任何上线文件带进去的源文件（只在测试里用到的模块、
+// 被摇树去掉的模块）列出来。测试文件（*.test.js、*.test.mjs）不算源文件。
+// 有上线文件找不到映射、查不出它带进了哪些 src 源文件时，以非零状态退出并列出这个文件。
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -51,30 +52,21 @@ export function srcPath(source) {
   return `src/${text}`;
 }
 
-function mapReference(code) {
-  const refs = [...code.matchAll(/[#@] sourceMappingURL=([^\s'"*]+)/g)];
-  return refs.length ? refs[refs.length - 1][1] : null;
+// 上线文件在 <dist> 里的相对路径，对应 <maps> 里同名 .map 的相对路径。
+// 例如 static/js/main.abc.js -> static/js/main.abc.js.map
+export function mapPathFor(file) {
+  return `${file}.map`;
 }
 
-async function loadMap(dist, file, code) {
-  const ref = mapReference(code);
-  if (!ref) return null;
-  const inline = /^data:application\/json[^,]*?(;base64)?,(.*)$/s.exec(ref);
-  if (inline) {
-    return inline[1] ? Buffer.from(inline[2], 'base64').toString('utf8') : decodeURIComponent(inline[2]);
-  }
+async function shippedSources(mapsDir, file) {
+  const mapFile = path.join(mapsDir, mapPathFor(file));
+  let raw;
   try {
-    return await readFile(path.join(dist, path.dirname(file), ref), 'utf8');
+    raw = await readFile(mapFile, 'utf8');
   } catch (error) {
     if (error.code === 'ENOENT') return null;
     throw error;
   }
-}
-
-async function shippedSources(dist, file) {
-  const code = await readFile(path.join(dist, file), 'utf8');
-  const raw = await loadMap(dist, file, code);
-  if (raw === null) return null;
   const used = new Set();
   await SourceMapConsumer.with(JSON.parse(raw), null, (consumer) => {
     consumer.eachMapping((mapping) => {
@@ -85,9 +77,9 @@ async function shippedSources(dist, file) {
   return used;
 }
 
-export async function landed(dist, srcDir = 'src') {
+export async function landed(dist, mapsDir, srcDir = 'src') {
   const srcFiles = (await walk(srcDir))
-    .map((file) => file.split(path.sep).join('/'))
+    .map((file) => path.relative(path.dirname(srcDir), file).split(path.sep).join('/'))
     .filter((file) => SRC_FILE.test(file) && !TEST_FILE.test(file))
     .sort();
   const deployed = (await walk(path.join(dist, 'static')))
@@ -97,25 +89,28 @@ export async function landed(dist, srcDir = 'src') {
   const shipped = new Set();
   const unmapped = [];
   for (const file of deployed) {
-    const found = await shippedSources(dist, file);
+    const found = await shippedSources(mapsDir, file);
     if (found === null) unmapped.push(file);
     else found.forEach((name) => shipped.add(name));
   }
   const notShipped = srcFiles.filter((file) => !shipped.has(file));
-  return { dist, deployed, unmapped, notShipped };
+  return { dist, mapsDir, deployed, unmapped, notShipped };
 }
 
 function printText(report) {
   console.log(`上线文件 ${report.deployed.length} 个：${report.deployed.join(' ') || '无'}`);
   console.log(`没进发布包的 src 源文件 ${report.notShipped.length} 个：${report.notShipped.join(' ') || '无'}`);
   if (report.unmapped.length) {
-    console.log(`查不出带进了哪些 src 源文件的上线文件 ${report.unmapped.length} 个：${report.unmapped.join(' ')}`);
+    console.log(
+      `查不出带进了哪些 src 源文件的上线文件 ${report.unmapped.length} 个（${report.mapsDir} 里找不到对应映射）：${report.unmapped.join(' ')}`,
+    );
   }
 }
 
 async function main(argv) {
   const dist = path.resolve(argValue(argv, '--dist', 'build'));
-  const report = await landed(dist);
+  const mapsDir = path.resolve(argValue(argv, '--maps', 'sourcemaps'));
+  const report = await landed(dist, mapsDir);
   if (argv.includes('--json')) console.log(JSON.stringify(report, null, 2));
   else printText(report);
   if (report.unmapped.length) process.exitCode = 1;
@@ -124,6 +119,6 @@ async function main(argv) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).catch((error) => {
     console.error(error.message);
-    process.exitCode = 2;
+    process.exit(2);
   });
 }

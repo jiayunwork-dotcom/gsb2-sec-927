@@ -50,17 +50,26 @@ export async function ship(dist) {
   for (const file of files) {
     if (!(await exists(path.join(dist, file)))) missing.push(file);
   }
-  return { dist, files, missing };
+  // 回归防线：映射不该进发布目录，清单里一旦又出现 .map 就视为发布问题。
+  const listedMaps = files.filter((file) => file.split('?')[0].endsWith('.map'));
+  return { dist, files, missing, listedMaps };
 }
 
 function printText(report) {
   console.log(`发布清单 ${report.files.length} 个文件：`);
   for (const file of report.files) console.log(`  ${file}`);
+  const problems = [];
   if (report.missing.length) {
     console.log(`清单列了、${report.dist} 里却没有：${report.missing.length} 个`);
     for (const file of report.missing) console.log(`  ${file}`);
-  } else {
-    console.log('清单里的文件都在');
+    problems.push(...report.missing);
+  }
+  if (report.listedMaps.length) {
+    console.log(`清单不该登记源码映射：${report.listedMaps.length} 个`);
+    for (const file of report.listedMaps) console.log(`  ${file}`);
+  }
+  if (!problems.length && !report.listedMaps.length) {
+    console.log('清单里的文件都在，且没有源码映射');
   }
 }
 
@@ -69,7 +78,7 @@ async function main(argv) {
   const report = await ship(dist);
   if (argv.includes('--json')) console.log(JSON.stringify(report, null, 2));
   else printText(report);
-  if (report.missing.length) process.exitCode = 1;
+  if (report.missing.length || report.listedMaps.length) process.exitCode = 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -14,7 +14,7 @@
   },
   "scripts": {
     "start": "react-scripts start",
-    "build": "react-scripts build",
+    "build": "react-scripts build && node scripts/strip-sources.mjs",
     "ship": "node scripts/ship.mjs",
     "landed": "node scripts/landed.mjs",
     "test": "node --test"
